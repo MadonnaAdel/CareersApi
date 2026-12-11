@@ -41,6 +41,24 @@ app.use(cookieParser());
 
 app.use("/images", express.static(path.join(__dirname, "images")));
 
+let dbConnectionPromise;
+app.use(async (req, res, next) => {
+  try {
+    if (mongoose.connection.readyState !== 1) {
+      if (!dbConnectionPromise) {
+        dbConnectionPromise = connectToDB().finally(() => {
+          dbConnectionPromise = null;
+        });
+      }
+      await dbConnectionPromise;
+    }
+    next();
+  } catch (error) {
+    console.error("Database request error:", error);
+    res.status(503).json({ message: "Database unavailable" });
+  }
+});
+
 app.use("/users", usersRoute);
 app.use("/jobs", JobRoute);
 app.use("/additionalQuestions", additionalQuestionsRoute);
@@ -56,12 +74,16 @@ app.get("/", (req, res) => {
 
 app.get("/favicon.ico", (req, res) => res.status(204).end());
 
-connectToDB()
-  .then(() => {
-    app.listen(port, () => {
-      console.log("Server started at Port", port);
+module.exports = app;
+
+if (!process.env.VERCEL) {
+  connectToDB()
+    .then(() => {
+      app.listen(port, () => {
+        console.log("Server started at Port", port);
+      });
+    })
+    .catch((error) => {
+      console.error("Error starting server:", error);
     });
-  })
-  .catch((error) => {
-    console.error("Error starting server:", error);
-  });
+}
